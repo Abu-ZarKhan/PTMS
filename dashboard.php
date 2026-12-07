@@ -1,0 +1,51 @@
+<?php require __DIR__ . '/includes/functions.php'; require __DIR__ . '/includes/workflow.php'; $u = require_login(); $title = 'Dashboard'; $active = 'dashboard'; $r = $u['role'];
+require __DIR__ . '/includes/header.php';
+$hr = (int)date('G'); $greet = $hr < 12 ? 'Good morning' : ($hr < 17 ? 'Good afternoon' : 'Good evening');
+echo '<div class="page-head"><h5>' . $greet . ', ' . e(explode(' ', trim($u['name']))[0]) . '</h5><div class="sub">' . date('l, d F Y') . ' &middot; ' . e($r) . ' dashboard</div></div>';
+if ($r === 'Admin') {
+    $st = stats(); $c = fn($sql) => (int)val($sql);
+    $us = row("SELECT COUNT(*) total, SUM(r.name='Developer') dev, SUM(r.name='QA Engineer') qa FROM users u JOIN roles r ON r.id=u.role_id WHERE u.is_active=1");
+    echo '<div class="row g-3 mb-3">' . statCard('Total Projects', $c('SELECT COUNT(*) FROM projects'), 'bi-folder2', 'primary', url('projects/index.php')) . statCard('Active Projects', $c("SELECT COUNT(*) FROM projects WHERE status='Active'"), 'bi-folder-check', 'success') . statCard('Total Users', $us['total'], 'bi-people', 'primary', url('admin/users.php')) . statCard('Developers', $us['dev'], 'bi-code-slash', 'secondary') . statCard('QA Engineers', $us['qa'], 'bi-bug', 'secondary')
+        . statCard('Total Tasks', $st['total'], 'bi-collection') . statCard('Open Tasks', $st['open_t'], 'bi-inbox', 'secondary') . statCard('In Progress', $st['inprog'] + $st['rework'], 'bi-hammer') . statCard('QA Pending', $st['qa_pending'] + $st['qa_prog'], 'bi-hourglass-split', 'warning') . statCard('QA Passed', $st['qa_passed'], 'bi-patch-check', 'success') . statCard('Production Deployed', $st['deployed'], 'bi-rocket-takeoff', 'success') . statCard('Overdue Tasks', $st['overdue'], 'bi-exclamation-triangle', 'danger') . '</div>';
+    $rp = rows("SELECT p.*, l.name lead_name FROM projects p JOIN users l ON l.id=p.lead_id ORDER BY p.id DESC LIMIT 5");
+    $rt = rows(TASK_SELECT . ' ORDER BY t.id DESC LIMIT 8'); $ra = rows('SELECT l.*, u.name uname FROM activity_logs l LEFT JOIN users u ON u.id=l.user_id ORDER BY l.id DESC LIMIT 8');
+    $pw = rows("SELECT p.id,p.name,COUNT(t.id) total, SUM(t.status IN ('Production Deployed','Closed')) done FROM projects p LEFT JOIN tasks t ON t.project_id=p.id GROUP BY p.id ORDER BY p.id DESC LIMIT 10");
+    echo '<div class="row g-3"><div class="col-lg-6"><div class="card shadow-sm border-0 h-100"><div class="card-header">Project-wise Progress</div><div class="card-body">';
+    foreach ($pw as $p) echo '<div class="mb-2"><div class="d-flex justify-content-between small"><a href="' . url('projects/view.php?id=' . $p['id']) . '">' . e($p['name']) . '</a><span class="text-muted">' . (int)$p['done'] . '/' . (int)$p['total'] . ' tasks</span></div>' . progressBar(pct((int)$p['done'], (int)$p['total'])) . '</div>';
+    if (!$pw) echo '<span class="text-muted">No projects yet.</span>';
+    echo '</div></div></div><div class="col-lg-6"><div class="card shadow-sm border-0 h-100"><div class="card-header">Recent Projects</div><table class="table table-sm mb-0"><tbody>';
+    foreach ($rp as $p) echo '<tr><td><a href="' . url('projects/view.php?id=' . $p['id']) . '">' . e($p['name']) . '</a></td><td>' . e($p['lead_name']) . '</td><td>' . badge($p['status']) . '</td><td class="text-muted small">' . fdate($p['created_at']) . '</td></tr>';
+    echo '</tbody></table></div></div><div class="col-lg-7"><div class="card shadow-sm border-0"><div class="card-header">Recent Tasks</div><table class="table table-sm mb-0"><tbody>';
+    foreach ($rt as $t) echo '<tr><td><a href="' . url('tasks/view.php?id=' . $t['id']) . '">' . e($t['task_code']) . '</a></td><td>' . e($t['title']) . '</td><td class="text-muted small">' . e($t['project_name']) . '</td><td>' . badge($t['status']) . '</td></tr>';
+    echo '</tbody></table></div></div><div class="col-lg-5"><div class="card shadow-sm border-0"><div class="card-header">Recent Activities</div><ul class="list-group list-group-flush small">';
+    foreach ($ra as $a) echo '<li class="list-group-item">' . e($a['uname'] ?? 'System') . ': ' . e(str_replace('_', ' ', $a['action'])) . ' <span class="text-muted">' . e($a['details']) . '</span><br><small class="text-muted">' . fdate($a['created_at'], true) . '</small></li>';
+    echo '</ul></div></div></div>';
+} elseif ($r === 'Lead Developer') {
+    $pid = (int)($_GET['project'] ?? 0); $did = (int)($_GET['developer'] ?? 0);
+    $w = 'p.lead_id=?'; $pr = [$u['id']]; if ($pid) { $w .= ' AND t.project_id=?'; $pr[] = $pid; } if ($did) { $w .= ' AND t.developer_id=?'; $pr[] = $did; }
+    $st = stats($w, $pr); $projs = rows('SELECT id,name FROM projects WHERE lead_id=? ORDER BY name', [$u['id']]);
+    $devs = rows('SELECT DISTINCT u.id,u.name FROM users u JOIN project_members m ON m.user_id=u.id JOIN projects p ON p.id=m.project_id JOIN roles r ON r.id=u.role_id WHERE p.lead_id=? AND r.name="Developer" ORDER BY u.name', [$u['id']]);
+    echo '<form class="auto-filter row g-2 mb-3"><div class="col-auto"><select name="project" class="form-select form-select-sm"><option value="">All projects</option>';
+    foreach ($projs as $p) echo '<option value="' . $p['id'] . '"' . ($pid == $p['id'] ? ' selected' : '') . '>' . e($p['name']) . '</option>';
+    echo '</select></div><div class="col-auto"><select name="developer" class="form-select form-select-sm"><option value="">All developers</option>';
+    foreach ($devs as $d) echo '<option value="' . $d['id'] . '"' . ($did == $d['id'] ? ' selected' : '') . '>' . e($d['name']) . '</option>';
+    echo '</select></div></form><div class="row g-3 mb-3">' . statCard('Assigned Projects', count($projs), 'bi-folder2', 'primary', url('projects/index.php')) . statCard('Total Project Tasks', $st['total'], 'bi-collection') . statCard('Development Pending', $st['dev_pending'], 'bi-hammer', 'secondary') . statCard('QA Pending', $st['qa_pending'] + $st['qa_prog'], 'bi-hourglass-split', 'warning')
+        . statCard('QA Rejected', $st['rework'], 'bi-x-octagon', 'danger') . statCard('QA Passed', $st['qa_passed'], 'bi-patch-check', 'success') . statCard('Ready for Deployment', $st['qa_passed'], 'bi-box-seam', 'success') . statCard('Production Deployed', $st['deployed'], 'bi-rocket-takeoff', 'success') . statCard('Overdue Tasks', $st['overdue'], 'bi-exclamation-triangle', 'danger') . '</div>';
+    $wl = rows("SELECT d.name, COUNT(t.id) total, SUM(t.status='In Progress') inprog, SUM(t.status='QA Rejected / Rework') rework, SUM(t.due_date<CURDATE()) overdue FROM tasks t JOIN projects p ON p.id=t.project_id JOIN users d ON d.id=t.developer_id WHERE $w AND t.status NOT IN ('Production Deployed','Closed') GROUP BY d.id,d.name ORDER BY total DESC", $pr);
+    echo '<div class="card shadow-sm border-0 mb-3"><div class="card-header">Developer Workload (active tasks)</div><table class="table table-sm mb-0"><thead><tr><th>Developer</th><th>Active</th><th>In Progress</th><th>Rework</th><th>Overdue</th></tr></thead><tbody>';
+    foreach ($wl as $x) echo '<tr><td>' . e($x['name']) . '</td><td>' . $x['total'] . '</td><td>' . (int)$x['inprog'] . '</td><td>' . (int)$x['rework'] . '</td><td>' . (int)$x['overdue'] . '</td></tr>';
+    if (!$wl) echo '<tr><td colspan="5" class="text-muted">No active tasks.</td></tr>';
+    echo '</tbody></table></div><div class="card shadow-sm border-0"><div class="card-header">Needs Your Attention</div>' . taskTable(rows(TASK_SELECT . " WHERE $w AND t.status IN ('Development Completed','QA Pending','QA Passed','Ready for Deployment','Production Deployed') ORDER BY t.id DESC LIMIT 20", $pr), true, 'Nothing needs attention right now.') . '</div>';
+} elseif ($r === 'Developer') {
+    $st = stats('t.developer_id=?', [$u['id']]);
+    echo '<div class="row g-3 mb-3">' . statCard('My Assigned Tasks', $st['total'], 'bi-list-check', 'primary', url('developer/my_tasks.php?status=all')) . statCard('New Tasks', $st['new_t'], 'bi-bell', 'info', url('developer/my_tasks.php')) . statCard('In Progress', $st['inprog'], 'bi-hammer', 'primary') . statCard('QA Pending', $st['qa_pending'] + $st['qa_prog'], 'bi-hourglass-split', 'warning', url('developer/my_tasks.php?status=qa'))
+        . statCard('Rework Tasks', $st['rework'], 'bi-arrow-repeat', 'danger', url('developer/my_tasks.php?status=rework')) . statCard('Completed Tasks', $st['deployed'], 'bi-check2-circle', 'success', url('developer/my_tasks.php?status=done')) . statCard('Overdue Tasks', $st['overdue'], 'bi-exclamation-triangle', 'danger', url('developer/my_tasks.php?status=overdue')) . '</div>';
+    echo '<div class="card shadow-sm border-0"><div class="card-header">Tasks needing my action</div>' . taskTable(rows(TASK_SELECT . " WHERE t.developer_id=? AND t.status IN ('Assigned','In Progress','QA Rejected / Rework') ORDER BY FIELD(t.status,'QA Rejected / Rework','Assigned','In Progress'), t.due_date IS NULL, t.due_date", [$u['id']]), true, 'You are all caught up.') . '</div>';
+} else {
+    $st = stats('t.qa_id=?', [$u['id']]);
+    $retest = (int)val("SELECT COUNT(*) FROM tasks t WHERE t.qa_id=? AND t.status IN ('QA Pending','QA In Progress') AND EXISTS(SELECT 1 FROM task_qa_reviews r WHERE r.task_id=t.id AND r.result='Rejected')", [$u['id']]);
+    echo '<div class="row g-3 mb-3">' . statCard('Assigned QA Tasks', $st['total'], 'bi-bug', 'primary', url('qa/index.php?status=all')) . statCard('QA Pending', $st['qa_pending'], 'bi-hourglass-split', 'warning', url('qa/index.php?status=pending')) . statCard('QA In Progress', $st['qa_prog'], 'bi-play-circle', 'primary', url('qa/index.php?status=progress')) . statCard('QA Passed', $st['qa_passed'] + $st['deployed'], 'bi-patch-check', 'success', url('qa/index.php?status=passed'))
+        . statCard('QA Rejected', $st['rework'], 'bi-x-octagon', 'danger', url('qa/index.php?status=rejected')) . statCard('Rework Awaiting Retest', $retest, 'bi-arrow-repeat', 'info') . '</div>';
+    echo '<div class="card shadow-sm border-0"><div class="card-header">Testing queue</div>' . taskTable(rows(TASK_SELECT . " WHERE t.qa_id=? AND t.status IN ('QA Pending','QA In Progress') ORDER BY FIELD(t.status,'QA In Progress','QA Pending'), t.id", [$u['id']]), true, 'No tasks waiting for testing.') . '</div>';
+}
+require __DIR__ . '/includes/footer.php';

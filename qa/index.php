@@ -1,0 +1,11 @@
+<?php require __DIR__ . '/../includes/functions.php'; require __DIR__ . '/../includes/workflow.php'; $u = require_login(); require_role('QA Engineer', 'Admin', 'Lead Developer');
+$title = 'QA Tasks'; $active = 'qa'; $f = $_GET['status'] ?? 'queue'; [$sw, $sp] = scope();
+$map = ['queue' => "t.status IN ('Development Completed','QA Pending','QA In Progress')", 'pending' => "t.status IN ('Development Completed','QA Pending')", 'progress' => "t.status='QA In Progress'", 'passed' => "t.qa_approved_at IS NOT NULL AND t.status NOT IN ('QA Rejected / Rework')", 'rejected' => "t.status='QA Rejected / Rework'", 'all' => "t.status IN ('Development Completed','QA Pending','QA In Progress','QA Rejected / Rework','QA Passed','Ready for Deployment','Production Deployed','Closed')"];
+$w = "$sw AND " . ($map[$f] ?? $map['queue']);
+$tasks = rows(TASK_SELECT . " WHERE $w ORDER BY t.id DESC", $sp);
+$st = stats($sw, $sp); $retest = (int)val("SELECT COUNT(*) FROM tasks t JOIN projects p ON p.id=t.project_id WHERE $sw AND t.status IN ('QA Pending','QA In Progress') AND EXISTS(SELECT 1 FROM task_qa_reviews r WHERE r.task_id=t.id AND r.result='Rejected')", $sp);
+require __DIR__ . '/../includes/header.php'; ?>
+<div class="d-flex justify-content-between mb-3"><h5 class="mb-0">QA Tasks</h5><form class="auto-filter"><select name="status" class="form-select form-select-sm"><?php foreach (['queue' => 'QA queue (pending + testing)', 'pending' => 'QA Pending', 'progress' => 'QA In Progress', 'passed' => 'QA Passed', 'rejected' => 'QA Rejected / Rework', 'all' => 'All'] as $k => $l) echo '<option value="' . $k . '"' . ($f === $k ? ' selected' : '') . '>' . $l . '</option>'; ?></select></form></div>
+<div class="row g-3 mb-3"><?= statCard('QA Pending', $st['qa_pending'], 'bi-hourglass-split', 'warning', '?status=pending') . statCard('QA In Progress', $st['qa_prog'], 'bi-bug', 'primary', '?status=progress') . statCard('QA Passed', $st['qa_passed'] + $st['deployed'], 'bi-patch-check', 'success', '?status=passed') . statCard('QA Rejected', $st['rework'], 'bi-x-octagon', 'danger', '?status=rejected') . statCard('Retesting (after rework)', $retest, 'bi-arrow-repeat', 'info') ?></div>
+<div class="card shadow-sm border-0"><?= taskTable($tasks, true, 'No tasks in this view.') ?></div>
+<?php require __DIR__ . '/../includes/footer.php'; ?>

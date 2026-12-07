@@ -1,0 +1,25 @@
+<?php require __DIR__ . '/../includes/functions.php'; $u = require_login(); require_role('Admin');
+$title = 'Users'; $active = 'users';
+$users = rows('SELECT u.*, r.name role FROM users u JOIN roles r ON r.id=u.role_id ORDER BY u.is_active DESC, u.name');
+$roles = rows('SELECT * FROM roles ORDER BY id');
+require __DIR__ . '/../includes/header.php'; ?>
+<div class="d-flex justify-content-between align-items-center mb-3"><h5 class="mb-0">User Management</h5>
+<div class="d-flex gap-2"><input class="form-control form-control-sm table-search" data-table="#ut" placeholder="Search users..."><button class="btn btn-primary btn-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#userModal" onclick="document.querySelector('#userModal form').reset();document.querySelector('#userModal [name=id]').value=''"><i class="bi bi-plus-lg"></i> Add User</button></div></div>
+<div class="card shadow-sm border-0"><div class="table-responsive"><table class="table table-hover align-middle mb-0" id="ut"><thead><tr><th>Name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last Login</th><th>Actions</th></tr></thead><tbody>
+<?php foreach ($users as $r): ?><tr><td><?= e($r['name']) ?></td><td><?= e($r['username']) ?></td><td><?= e($r['email'] ?: '-') ?></td><td><?= e($r['role']) ?></td>
+<td><?= $r['is_active'] ? '<span class="badge bg-success-subtle text-success-emphasis">Active</span>' : '<span class="badge bg-secondary-subtle text-secondary-emphasis">Inactive</span>' ?></td><td><?= fdate($r['last_login'], true) ?></td>
+<td class="text-nowrap"><button class="btn btn-sm btn-outline-secondary" data-fill='<?= e(json_encode(['id' => $r['id'], 'name' => $r['name'], 'username' => $r['username'], 'email' => $r['email'], 'role_id' => $r['role_id']])) ?>' data-target="#userModal" title="Edit"><i class="bi bi-pencil"></i></button>
+<button class="btn btn-sm btn-outline-secondary" data-fill='<?= e(json_encode(['id' => $r['id'], 'who' => $r['name']])) ?>' data-target="#pwModal" title="Reset password"><i class="bi bi-key"></i></button>
+<?php if ((int)$r['id'] !== $u['id']): ?><form class="d-inline ajax" method="post" action="user_save.php" data-confirm="<?= $r['is_active'] ? 'Deactivate' : 'Activate' ?> this user?"><?= csrf_field() ?><input type="hidden" name="act" value="toggle"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-outline-<?= $r['is_active'] ? 'danger' : 'success' ?>" title="<?= $r['is_active'] ? 'Deactivate' : 'Activate' ?>"><i class="bi bi-<?= $r['is_active'] ? 'person-slash' : 'person-check' ?>"></i></button></form><?php endif; ?></td></tr><?php endforeach; ?>
+</tbody></table></div></div>
+<div class="modal fade" id="userModal" tabindex="-1"><div class="modal-dialog"><form class="modal-content ajax" method="post" action="user_save.php"><?= csrf_field() ?><input type="hidden" name="act" value="save"><input type="hidden" name="id">
+<div class="modal-header"><h6 class="modal-title">User</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="form-msg"></div>
+<div class="mb-2"><label class="form-label">Full Name *</label><input class="form-control" name="name" required maxlength="100"></div>
+<div class="row g-2 mb-2"><div class="col"><label class="form-label">Username *</label><input class="form-control" name="username" required maxlength="50" pattern="[A-Za-z0-9_.\-]{3,50}"></div><div class="col"><label class="form-label">Role *</label><select class="form-select" name="role_id"><?php foreach ($roles as $r) echo '<option value="' . $r['id'] . '">' . e($r['name']) . '</option>'; ?></select></div></div>
+<div class="mb-2"><label class="form-label">Email</label><input type="email" class="form-control" name="email" maxlength="120"></div>
+<div><label class="form-label">Password <small class="text-muted">(min 8 chars; leave blank when editing)</small></label><input type="password" class="form-control" name="password" minlength="8" autocomplete="new-password"></div></div>
+<div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Save</button></div></form></div></div>
+<div class="modal fade" id="pwModal" tabindex="-1"><div class="modal-dialog modal-sm"><form class="modal-content ajax" method="post" action="user_save.php"><?= csrf_field() ?><input type="hidden" name="act" value="reset"><input type="hidden" name="id"><input type="hidden" name="who">
+<div class="modal-header"><h6 class="modal-title">Reset Password</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="form-msg"></div><label class="form-label">New password *</label><input type="password" class="form-control" name="password" required minlength="8" autocomplete="new-password"></div>
+<div class="modal-footer"><button class="btn btn-primary">Reset</button></div></form></div></div>
+<?php require __DIR__ . '/../includes/footer.php'; ?>
